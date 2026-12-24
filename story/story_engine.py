@@ -130,31 +130,34 @@ def render_frame(t, story, tl):
         size = 60
         while True:
             f = font(size)
-            lines = wrap(d, txt, f, 940)
-            if len(lines) <= 2 or size <= 44:
+            lines = wrap(d, txt, f, 960)
+            if len(lines) <= 3 or size <= 44:
                 break
-            size -= 4
+            size -= 2
         total = len(lines)
-        y0 = 1440 if total > 1 else 1505
+        lh = int(size * 1.3)
+        y0 = int(1490 - (total - 1) * lh / 2)
         for k, ln in enumerate(lines):
-            y = y0 + k * int(size * 1.32)
+            y = y0 + k * lh
             d.text((540, y), ln, font=f, fill=(255, 255, 255), anchor="mm", stroke_width=7, stroke_fill=(24, 20, 18))
             d.text((540, y), ln, font=f, fill=(255, 250, 220), anchor="mm")
     return im
 
 
 def wrap(d, text, f, maxw):
-    words = text.split(" ")
+    """Wrap by pixel width; Thai has no spaces, so break between characters when needed."""
     lines, cur = [], ""
-    for w in words:
-        t = (cur + " " + w).strip()
+    for ch in text:
+        if ch == "\n":
+            lines.append(cur.rstrip()); cur = ""; continue
+        t = cur + ch
         if not cur or d.textlength(t, font=f) <= maxw:
             cur = t
         else:
-            lines.append(cur)
-            cur = w
-    if cur:
-        lines.append(cur)
+            lines.append(cur.rstrip())
+            cur = "" if ch == " " else ch
+    if cur.strip():
+        lines.append(cur.rstrip())
     return lines
 
 
