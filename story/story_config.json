@@ -1,0 +1,7 @@
+{
+ "gemini_model": "gemini-3.5-flash-lite",
+ "beats": 18,
+ "min_minutes": 4,
+ "max_minutes": 8,
+ "hashtags": ["เล่าเรื่อง", "การ์ตูนตลก", "ครอบครัว", "ตลก", "บ้านนี้มีเรื่อง", "fyp", "tiktok"]
+}
