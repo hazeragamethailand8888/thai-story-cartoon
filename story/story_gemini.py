@@ -37,7 +37,7 @@ def _post(key, model, prompt, schema, temperature=1.0):
     }
     url = API.format(model=model) + "?key=" + key
     last = None
-    for attempt in range(5):
+    for attempt in range(10):
         try:
             r = requests.post(url, json=body, timeout=120)
             if r.status_code == 429 or r.status_code >= 500:
@@ -48,10 +48,10 @@ def _post(key, model, prompt, schema, temperature=1.0):
             return json.loads(text)
         except SystemExit:
             raise
-        except Exception as e:  # noqa: BLE001 - rate limit / bad json -> back off and retry
+        except Exception as e:  # noqa: BLE001 - rate limit / 503 spike / bad json -> back off and retry
             last = e
             print(f"gemini attempt {attempt + 1} failed: {str(e)[:120]}", flush=True)
-            time.sleep(12 + 10 * attempt)
+            time.sleep(min(75, 12 + 12 * attempt))
     raise SystemExit(f"gemini failed: {last}")
 
 
