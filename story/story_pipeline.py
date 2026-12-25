@@ -1,10 +1,11 @@
-"""Build one long Thai comedy story episode ("บ้านนี้มีเรื่อง") end to end.
+"""Build one Thai legend episode ("เล่าตำนาน") end to end.
 
   python3 story/story_pipeline.py --out-dir out            # Gemini story + TTS + render
   python3 story/story_pipeline.py --spec story.json --out-dir out   # hand-written story
 
-Steps: story (Gemini, Thai) -> Thai TTS (2 voices, retries) -> measured speech timing ->
-voice-only mix (no music, no SFX) -> 24 fps 1080x1920 cartoon (no subtitles) -> mp4.
+Steps: legend story (Gemini, Thai) -> slow Thai TTS (retries) -> measured speech timing ->
+voice-only mix (no music, no SFX) -> 24 fps 1080x1920 still-image scenes (red-head /
+green-body style, no subtitles, scene cuts with a short fade) -> mp4.
 """
 import argparse, asyncio, json, os, re, subprocess, sys
 from datetime import datetime
@@ -25,10 +26,10 @@ FF = story_engine.FF
 
 # speaker -> (voice, rate)
 VOICE = {
-    "narrator": ("th-TH-NiwatNeural", "+8%"),
-    "ben": ("th-TH-NiwatNeural", "+2%"),
-    "mom": ("th-TH-PremwadeeNeural", "+6%"),
-    "lulu": ("th-TH-PremwadeeNeural", "+14%"),
+    "narrator": ("th-TH-NiwatNeural", "-14%"),
+    "lung": ("th-TH-NiwatNeural", "-10%"),
+    "yai": ("th-TH-PremwadeeNeural", "-10%"),
+    "dek": ("th-TH-PremwadeeNeural", "-4%"),
 }
 
 
@@ -60,22 +61,24 @@ async def _tts_one(text, voice, rate, path, sem):
                 return True
             await asyncio.sleep(0.6 + 0.12 * attempt)
         if voice == "th-TH-PremwadeeNeural":
+            fb = max(-14, int(rate.replace("%", "")) + 8)
             for attempt in range(6):
-                if await _tts_try(text, voice, "+12%", path, pitch="+10Hz"):
+                if await _tts_try(text, voice, f"{fb}%", path, pitch="+10Hz"):
                     return True
                 await asyncio.sleep(1.0)
             for attempt in range(8):
-                if await _tts_try(text, voice, "+12%", path, pitch="+22Hz"):
+                if await _tts_try(text, voice, f"{fb + 4}%", path, pitch="+22Hz"):
                     return True
                 await asyncio.sleep(1.0)
             print("  WARNING: female voice unavailable, using raised-pitch male fallback", flush=True)
             for attempt in range(8):
-                if await _tts_try(text, "th-TH-NiwatNeural", "+12%", path, pitch="+45Hz"):
+                if await _tts_try(text, "th-TH-NiwatNeural", "-6%", path, pitch="+45Hz"):
                     return True
                 await asyncio.sleep(1.0)
         else:
+            fb = min(0, int(rate.replace("%", "")) + 8)
             for attempt in range(10):
-                if await _tts_try(text, voice, "+12%", path):
+                if await _tts_try(text, voice, f"{fb}%", path):
                     return True
                 await asyncio.sleep(1.0)
         return False

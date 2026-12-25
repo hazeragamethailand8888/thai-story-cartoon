@@ -1,14 +1,15 @@
-"""Long-form 2D renderer for the Thai comedy story series "บ้านนี้มีเรื่อง".
+"""Still-image renderer for the Thai legend series "เล่าตำนาน".
 
-A story is a list of beats (5-12 s each): background + actors + optional prop +
-1-6 Thai narration/dialogue lines, drawn in the white round-head comic style
-(story_art.py). No burned-in subtitles and no music: only the Thai voice-over.
-A dark vignette + slight color grade give the moody look.
+A story is a list of beats. Every beat = ONE static illustration (background +
+red round-head / green-body actors + optional prop) that stays on screen while
+the Thai narration plays. At the next beat the picture cuts to a new scene
+(quick 0.3 s fade-in from dark). No character animation, no subtitles, no music.
 
-  render_frame(t, story, tl) -> RGB image 1080x1920
+  render_still(story, tl, bidx) -> RGB image 1080x1920
+  render_frame(t, story, tl)    -> RGB image at time t (still or fade)
   build_video(out_path, story, tl, wav)
 """
-import json, math, os, subprocess, sys
+import json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -24,30 +25,35 @@ W, H, FF = A.W, A.H, A.FF
 FPS = 24
 SS = A.SS
 FLOOR = 1700
-lerp, seg, eout, clamp = A.lerp, A.seg, A.eout, A.clamp
-X_POS = {"lulu": 285, "ben": 795, "mom": 545}
+FADE = 0.30
+X_POS = {"dek": 300, "lung": 540, "yai": 790}
+BG_FN = {"house": SA.draw_house, "village": SA.draw_village, "temple": SA.draw_temple,
+         "forest": SA.draw_forest, "river": SA.draw_river, "market": SA.draw_market}
 IMG = None
 _VIG = None
 _DARK = None
 
+# mood -> (eyes, mouth, arms)
 EMO = {
-    "lulu": {
-        "calm": ("open", "smile", "down"), "happy": ("open", "grin", "down"), "excited": ("open", "open", "up"),
-        "laugh": ("closed", "grin", "down"), "angry": ("pout", "pout", "down"), "shocked": ("open", "open", "up"),
-        "sad": ("open", "pout", "down"), "smug": ("open", "smile", "hold"),
-    },
-    "ben": {
-        "calm": ("normal", "smile", "crossed"), "happy": ("normal", "smile", "down"), "excited": ("normal", "laugh", "down"),
-        "laugh": ("closed_laugh", "laugh", "down"), "angry": ("wide", "smile", "down"), "shocked": ("wide", "shock", "down"),
-        "sad": ("wide", "smile", "down"), "smug": ("sheepish", "smile", "crossed"),
-    },
-    "mom": {
-        "calm": ("normal", "smile", "hip"), "happy": ("normal", "smile", "down"), "excited": ("normal", "laugh", "up"),
-        "laugh": ("closed", "laugh", "down"), "angry": ("pout", "pout", "hip"), "shocked": ("wide", "shock", "up"),
+    "lung": {
+        "calm": ("normal", "smile", "down"), "happy": ("normal", "grin", "down"),
+        "excited": ("normal", "open", "up"), "scared": ("wide", "shock", "up"),
+        "angry": ("pout", "pout", "hip"), "shocked": ("wide", "shock", "up"),
         "sad": ("normal", "pout", "down"), "smug": ("normal", "smile", "hip"),
     },
+    "yai": {
+        "calm": ("normal", "smile", "hip"), "happy": ("normal", "grin", "down"),
+        "excited": ("normal", "open", "up"), "scared": ("wide", "shock", "hip"),
+        "angry": ("pout", "pout", "hip"), "shocked": ("wide", "shock", "up"),
+        "sad": ("normal", "pout", "down"), "smug": ("normal", "smile", "hip"),
+    },
+    "dek": {
+        "calm": ("normal", "smile", "down"), "happy": ("normal", "grin", "up"),
+        "excited": ("normal", "open", "up"), "scared": ("wide", "shock", "up"),
+        "angry": ("pout", "pout", "hip"), "shocked": ("wide", "shock", "up"),
+        "sad": ("normal", "pout", "down"), "smug": ("normal", "smile", "down"),
+    },
 }
-BG_FN = {"room": SA.draw_room, "kitchen": SA.draw_kitchen, "market": SA.draw_market, "street": SA.draw_street}
 
 
 def _vignette():
@@ -65,62 +71,51 @@ def _vignette():
         _DARK = Image.new("RGB", (W, H), (10, 8, 14))
     return _VIG, _DARK
 
-def _bob(u, mood):
-    if mood in ("excited", "happy"):
-        return 9 * abs(math.sin(2 * math.pi * 1.3 * u))
-    if mood == "laugh":
-        return 5 * abs(math.sin(2 * math.pi * 1.8 * u))
-    return 2.5 * abs(math.sin(2 * math.pi * 0.45 * u))
 
-
-def _draw_actor(cv, key, u, emo, talking):
-    x = X_POS[key]
-    eyes, mouth, arms = EMO[key].get(emo, EMO[key]["calm"])
-    mo = 0.5
-    if talking:
-        mouth = "talk"
-        mo = 0.30 + 0.40 * abs(math.sin(2 * math.pi * 3.0 * u))
-    hop = _bob(u, emo)
-    look = (-8 if x > 600 else 8, 2)
-    SA.draw_actor(cv, key, x, FLOOR, jump=0.0, arms=arms, eyes=eyes, mouth=mouth, look=look,
-                  mouth_open=mo, sweat=(emo == "shocked"), hop=hop)
-
-
-def render_frame(t, story, tl):
+def render_still(story, tl, bidx):
+    """One full still illustration for beat `bidx` (graded + vignette)."""
     global IMG
-    IMG = Image.new("RGBA", (int(W * SS), int(H * SS)), (247, 228, 196, 255))
-    beats = tl["beats"]
-    bidx = len(beats) - 1
-    for i, b in enumerate(beats):
-        if t < b["t1"]:
-            bidx = i
-            break
-    b = beats[bidx]
+    IMG = Image.new("RGBA", (int(W * SS), int(H * SS)), (20, 18, 26, 255))
     beat = story["beats"][bidx]
-    u = t - b["t0"]
-    p = eout(seg(u, 0, b["dur"]))
-    z = lerp(1.04, 1.09, p)
-    cy = lerp(1206, 1196, p)
-    cv = A.Canvas(ImageDraw.Draw(IMG), z, 540, cy)
-    BG_FN.get(beat.get("bg", "room"), A.draw_bg)(cv)
-    talking = set()
-    for w in b["lw"]:
-        if w["u0"] <= u <= w["u1"]:
-            talking.add(w["who"])
-    present = beat.get("present") or ["mom", "lulu", "ben"]
-    for key in ("lulu", "ben", "mom"):
-        if key in present:
-            _draw_actor(cv, key, u, (beat.get("mood") or {}).get(key, "calm"), key in talking)
+    cv = A.Canvas(ImageDraw.Draw(IMG), 1.06, 540, 1206)
+    BG_FN.get(beat.get("bg", "village"), SA.draw_village)(cv)
+    present = [k for k in beat.get("present") or ["lung"] if k in X_POS] or ["lung"]
+    moods = beat.get("mood") or {}
+    for key in sorted(present, key=lambda k: X_POS[k]):
+        mood = moods.get(key, "calm")
+        eyes, mouth, arms = EMO[key].get(mood, EMO[key]["calm"])
+        look = (-6 if X_POS[key] > 600 else 6, 2)
+        SA.draw_actor(cv, key, X_POS[key], FLOOR, arms=arms, eyes=eyes, mouth=mouth, look=look,
+                      sweat=(mood == "scared"))
     prop = beat.get("prop")
     if prop and prop != "none":
-        SA.draw_story_prop(cv, prop, beat.get("prop_x", 430), 1712, 0.0, 1.15)
+        px = 940 if "yai" in present else 170
+        SA.draw_story_prop(cv, prop, beat.get("prop_x") or px, 1760, 0.0, 1.1)
     im = IMG.convert("RGB").resize((W, H), Image.LANCZOS)
     # no subtitles: moody grade + dark corners instead
     im = ImageEnhance.Color(im).enhance(0.88)
-    im = ImageEnhance.Contrast(im).enhance(1.04)
+    im = ImageEnhance.Contrast(im).enhance(1.05)
     vig, dark = _vignette()
     return Image.composite(dark, im, vig)
 
+
+def _beat_index(t, beats):
+    for i, b in enumerate(beats):
+        if t < b["t1"]:
+            return i
+    return len(beats) - 1
+
+
+def render_frame(t, story, tl):
+    beats = tl["beats"]
+    bidx = _beat_index(t, beats)
+    b = beats[bidx]
+    im = render_still(story, tl, bidx)
+    u = t - b["t0"]
+    if u < FADE:
+        dark = Image.new("RGB", (W, H), (8, 8, 12))
+        im = Image.blend(dark, im, max(0.0, u / FADE))
+    return im
 
 
 def plan(story, speech):
@@ -129,14 +124,14 @@ def plan(story, speech):
     t = 0.0
     n = 0
     for bi, beat in enumerate(story["beats"]):
-        u = 0.66
+        u = 0.85
         lw = []
         for ln in beat["lines"]:
             d = float(speech[n])
             n += 1
             lw.append({"who": ln["who"], "th": ln["th"], "u0": u, "u1": u + d})
-            u = u + d + 0.36
-        dur = max(float(beat.get("min_dur", 2.6)), u + 0.55)
+            u = u + d + 0.55
+        dur = max(float(beat.get("min_dur", 3.6)), u + 0.9)
         for i, w in enumerate(lw):
             nxt = lw[i + 1]["u0"] if i + 1 < len(lw) else 1e9
             w["ds"] = max(0.0, w["u0"] - 0.06)
@@ -149,11 +144,11 @@ def plan(story, speech):
 
 
 def plan_estimate(story):
-    """Rough timeline for still checks (estimated Thai speech length)."""
+    """Rough timeline for still checks (estimated slow Thai speech length)."""
     speech = []
     for beat in story["beats"]:
         for ln in beat["lines"]:
-            speech.append(max(0.7, min(6.0, len(ln["th"]) / 14.0)))
+            speech.append(max(0.7, min(8.0, len(ln["th"]) / 11.0)))
     return plan(story, speech)
 
 
@@ -165,8 +160,26 @@ def build_video(out_path, story, tl, wav):
            "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out_path]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     n = int(round(tl["dur"] * FPS))
+    stills, still_bytes = {}, {}
+    dark = Image.new("RGB", (W, H), (8, 8, 12))
+    nfade = max(1, int(round(FADE * FPS)))
+    last = -1
     for i in range(n):
-        proc.stdin.write(render_frame(i / FPS, story, tl).tobytes())
+        t = i / FPS
+        bidx = _beat_index(t, tl["beats"])
+        b = tl["beats"][bidx]
+        if bidx != last:
+            if bidx not in stills:
+                stills[bidx] = render_still(story, tl, bidx)
+                still_bytes[bidx] = stills[bidx].tobytes()
+            fade_bytes = []
+            for k in range(1, nfade):
+                fade_bytes.append(Image.blend(dark, stills[bidx], k / nfade).tobytes())
+            stills[bidx] = fade_bytes
+            last = bidx
+        li = int(round((t - b["t0"]) * FPS))
+        fades = stills[bidx]
+        proc.stdin.write(fades[li] if li < len(fades) else still_bytes[bidx])
         if i % 480 == 0:
             print(f"frame {i}/{n}", flush=True)
     proc.stdin.close()

@@ -53,7 +53,7 @@ def main():
     page = f"""<!doctype html>
 <html lang="th"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>บ้านนี้มีเรื่อง — คลิปใหม่ทุกวัน</title>
+<title>เล่าตำนาน — เรื่องเล่าทุกวัน</title>
 <style>
 body{{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#1c1612;color:#f6efe6}}
 .wrap{{max-width:560px;margin:0 auto;padding:18px 14px 50px}}
@@ -70,8 +70,8 @@ border:0;border-radius:14px;padding:14px;margin-top:12px;width:100%;box-sizing:b
 .cap{{white-space:pre-wrap;font-family:inherit;font-size:14px;color:#d8cbbb;background:#1c1612;border-radius:10px;padding:10px;margin:10px 0 0}}
 .how{{background:#2a221c;border-radius:14px;padding:12px 14px;font-size:14px;color:#d8cbbb;line-height:1.6;margin-bottom:18px}}
 </style></head><body><div class="wrap">
-<h1>🎬 บ้านนี้มีเรื่อง</h1>
-<p class="sub">การ์ตูนเล่าเรื่องตลก · คลิปใหม่ทุกวัน</p>
+<h1>🕯️ เล่าตำนาน</h1>
+<p class="sub">เรื่องเล่าตำนานพื้นบ้าน · ภาพนิ่งเล่าเรื่อง · คลิปใหม่ทุกวัน</p>
 <div class="how">วิธีลง TikTok: ① แตะ "บันทึกวิดีโอ" ② เปิดแอป TikTok → + → อัปโหลด ③ แตะ "คัดลอกแคปชัน" แล้ววาง → โพสต์</div>
 {''.join(cards) or '<div class="how">คลิปแรกกำลังจะมา...</div>'}
 </div>
