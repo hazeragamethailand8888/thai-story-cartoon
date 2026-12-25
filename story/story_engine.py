@@ -1,9 +1,9 @@
 """Long-form 2D renderer for the Thai comedy story series "บ้านนี้มีเรื่อง".
 
 A story is a list of beats (5-12 s each): background + actors + optional prop +
-1-6 Thai narration/dialogue lines. Frames are drawn with Pillow (same vector style
-as the shorts), Thai subtitles are burned in directly, and audio comes from
-audio_kit.build_mix (music + SFX + Thai voice-over).
+1-6 Thai narration/dialogue lines, drawn in the white round-head comic style
+(story_art.py). No burned-in subtitles and no music: only the Thai voice-over.
+A dark vignette + slight color grade give the moody look.
 
   render_frame(t, story, tl) -> RGB image 1080x1920
   build_video(out_path, story, tl, wav)
@@ -17,7 +17,7 @@ if HERE not in sys.path:
 
 import make_anim2d as A
 import story_art as SA
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance
 
 A.SS = 1.5
 W, H, FF = A.W, A.H, A.FF
@@ -27,7 +27,8 @@ FLOOR = 1700
 lerp, seg, eout, clamp = A.lerp, A.seg, A.eout, A.clamp
 X_POS = {"lulu": 285, "ben": 795, "mom": 545}
 IMG = None
-_FONTS = {}
+_VIG = None
+_DARK = None
 
 EMO = {
     "lulu": {
@@ -46,16 +47,23 @@ EMO = {
         "sad": ("normal", "pout", "down"), "smug": ("normal", "smile", "hip"),
     },
 }
-BG_FN = {"room": A.draw_bg, "kitchen": SA.draw_kitchen, "market": SA.draw_market, "street": SA.draw_street}
-LABEL = {"mom": "แม่: ", "lulu": "ลูลู่: ", "ben": "เบน: "}
+BG_FN = {"room": SA.draw_room, "kitchen": SA.draw_kitchen, "market": SA.draw_market, "street": SA.draw_street}
 
 
-def font(size):
-    k = ("b", size)
-    if k not in _FONTS:
-        _FONTS[k] = ImageFont.truetype(os.path.join(HERE, "fonts", "Prompt-Bold.ttf"), size)
-    return _FONTS[k]
-
+def _vignette():
+    """Soft dark corners mask, built once (L image, white at the edges)."""
+    global _VIG, _DARK
+    if _VIG is None:
+        import numpy as np
+        w, h = 135, 240
+        yy, xx = np.mgrid[0:h, 0:w]
+        dx = (xx - w / 2) / (w / 2)
+        dy = (yy - h / 2) / (h / 2)
+        r = np.sqrt(dx * dx * 0.85 + dy * dy * 0.72)
+        a = np.clip((r - 0.55) / 0.75, 0, 1) ** 1.6 * 0.55
+        _VIG = Image.fromarray((a * 255).astype("uint8")).resize((W, H), Image.BICUBIC)
+        _DARK = Image.new("RGB", (W, H), (10, 8, 14))
+    return _VIG, _DARK
 
 def _bob(u, mood):
     if mood in ("excited", "happy"):
@@ -73,20 +81,9 @@ def _draw_actor(cv, key, u, emo, talking):
         mouth = "talk"
         mo = 0.30 + 0.40 * abs(math.sin(2 * math.pi * 3.0 * u))
     hop = _bob(u, emo)
-    if key == "lulu":
-        A.draw_lulu(cv, x, FLOOR, jump=hop, arms="down" if arms == "hold" else arms, eyes=eyes, mouth=mouth,
-                    look=(-8 if x > 600 else 8, 0), mouth_open=mo, head_dy=-2 if arms == "up" else 0)
-    elif key == "ben":
-        A.draw_ben(cv, x, FLOOR, eyes=eyes, mouth=mouth, arms=arms, bob=hop,
-                   look=(-10 if x > 600 else 10, 2), mouth_open=mo, head_dy=-2, hop=0)
-    else:
-        SA.draw_mom(cv, x, FLOOR, jump=hop, arms=arms, eyes=eyes, mouth=mouth,
-                    look=(-8, 2), mouth_open=mo, sweat=(emo == "shocked"))
-
-
-def _actors_and_lines(story, beat, t):
-    """Returns (talking set, list of beats cast)"""
-    return None
+    look = (-8 if x > 600 else 8, 2)
+    SA.draw_actor(cv, key, x, FLOOR, jump=0.0, arms=arms, eyes=eyes, mouth=mouth, look=look,
+                  mouth_open=mo, sweat=(emo == "shocked"), hop=hop)
 
 
 def render_frame(t, story, tl):
@@ -118,47 +115,12 @@ def render_frame(t, story, tl):
     if prop and prop != "none":
         SA.draw_story_prop(cv, prop, beat.get("prop_x", 430), 1712, 0.0, 1.15)
     im = IMG.convert("RGB").resize((W, H), Image.LANCZOS)
-    # ---- burned-in Thai subtitle ----
-    d = ImageDraw.Draw(im)
-    cur = None
-    for w in b["lw"]:
-        if w["ds"] <= u <= w["de"]:
-            cur = w
-            break
-    if cur is not None:
-        txt = LABEL.get(cur["who"], "") + cur["th"]
-        size = 60
-        while True:
-            f = font(size)
-            lines = wrap(d, txt, f, 960)
-            if len(lines) <= 3 or size <= 44:
-                break
-            size -= 2
-        total = len(lines)
-        lh = int(size * 1.3)
-        y0 = int(1490 - (total - 1) * lh / 2)
-        for k, ln in enumerate(lines):
-            y = y0 + k * lh
-            d.text((540, y), ln, font=f, fill=(255, 255, 255), anchor="mm", stroke_width=7, stroke_fill=(24, 20, 18))
-            d.text((540, y), ln, font=f, fill=(255, 250, 220), anchor="mm")
-    return im
+    # no subtitles: moody grade + dark corners instead
+    im = ImageEnhance.Color(im).enhance(0.88)
+    im = ImageEnhance.Contrast(im).enhance(1.04)
+    vig, dark = _vignette()
+    return Image.composite(dark, im, vig)
 
-
-def wrap(d, text, f, maxw):
-    """Wrap by pixel width; Thai has no spaces, so break between characters when needed."""
-    lines, cur = [], ""
-    for ch in text:
-        if ch == "\n":
-            lines.append(cur.rstrip()); cur = ""; continue
-        t = cur + ch
-        if not cur or d.textlength(t, font=f) <= maxw:
-            cur = t
-        else:
-            lines.append(cur.rstrip())
-            cur = "" if ch == " " else ch
-    if cur.strip():
-        lines.append(cur.rstrip())
-    return lines
 
 
 def plan(story, speech):

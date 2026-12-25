@@ -1,4 +1,5 @@
-"""Audio kit for automated episodes: playful marimba music + light SFX + English voice-over."""
+"""Audio kit for automated episodes: playful marimba music + light SFX + voice-over.
+Set music=False (and cues=[]) for voice-only episodes."""
 import os, subprocess, wave
 import numpy as np
 
@@ -68,7 +69,7 @@ def _decode(path, sr=SR):
     return np.frombuffer(raw, dtype=np.int16).astype(np.float64) / 32768.0
 
 
-def build_mix(vo, cues, dur, out_wav):
+def build_mix(vo, cues, dur, out_wav, with_music=True):
     """vo: [{'path', 'lead', 'who'}] in line order; cues: [(kind, time)]; writes 48 kHz stereo wav."""
     N = int(SR * dur)
     mix = np.zeros((N, 2), dtype=np.float64)
@@ -103,6 +104,8 @@ def build_mix(vo, cues, dur, out_wav):
         if i0 >= N:
             return
         sig = sig[: N - i0]
+        if not with_music:
+            return
         music[i0:i0 + len(sig), 0] += sig * gain * (1.0 - max(0.0, pan))
         music[i0:i0 + len(sig), 1] += sig * gain * (1.0 + min(0.0, pan))
 
@@ -117,8 +120,9 @@ def build_mix(vo, cues, dur, out_wav):
             madd(_marimba(_midi(m), 0.45, 0.21), t0 + bo * beat)
         for i in range(8):
             madd(_shaker(0.05, seed=7 + b), t0 + i * beat / 2, pan=0.35 if i % 2 else -0.35)
-    music *= 0.26 / (np.max(np.abs(music)) or 1.0)
-    mix += music
+    if with_music:
+        music *= 0.26 / (np.max(np.abs(music)) or 1.0)
+        mix += music
 
     # ---------- SFX ----------
     for kind, tt in cues:

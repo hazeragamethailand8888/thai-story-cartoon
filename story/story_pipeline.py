@@ -4,7 +4,7 @@
   python3 story/story_pipeline.py --spec story.json --out-dir out   # hand-written story
 
 Steps: story (Gemini, Thai) -> Thai TTS (2 voices, retries) -> measured speech timing ->
-music + SFX + voice mix -> 24 fps 1080x1920 cartoon with burned-in Thai subtitles -> mp4.
+voice-only mix (no music, no SFX) -> 24 fps 1080x1920 cartoon (no subtitles) -> mp4.
 """
 import argparse, asyncio, json, os, re, subprocess, sys
 from datetime import datetime
@@ -160,15 +160,14 @@ def main():
     if dur < 180 or dur > 600:
         print(f"WARNING: duration {dur:.0f}s is outside the 4-8 minute target", flush=True)
 
-    # voice-over entries with absolute start times + whoosh at beat starts
-    vo, cues, n = [], [], 0
+    # voice-over entries with absolute start times; no music, no SFX
+    vo, n = [], 0
     for bi, (beat, b) in enumerate(zip(story["beats"], tl["beats"])):
-        cues.append(("whoosh" if bi else "ding", round(b["t0"] + 0.05, 2)))
         for w in b["lw"]:
             vo.append({"path": vo_paths[n], "lead": meas[n][0], "who": w["who"], "start": b["t0"] + w["u0"]})
             n += 1
     wav = os.path.join(work, "audio_mix.wav")
-    audio_kit.build_mix(vo, cues, dur, wav)
+    audio_kit.build_mix(vo, [], dur, wav, with_music=False)
 
     caption, tags = build_caption(story, CFG)
     out_mp4 = os.path.join(args.out_dir, f"{slug}.mp4")
