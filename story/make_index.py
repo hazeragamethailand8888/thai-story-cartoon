@@ -24,10 +24,13 @@ def main():
             meta = json.load(open(os.path.join(vdir, fn), encoding="utf-8"))
         except Exception:  # noqa: BLE001
             continue
-        eps.append({"base": base, "mp4": base + ".mp4", "size_mb": round(os.path.getsize(mp4) / 1e6, 1), **meta})
+        jpg = base + ".jpg"
+        eps.append({"base": base, "mp4": base + ".mp4", "size_mb": round(os.path.getsize(mp4) / 1e6, 1),
+                    "cover": jpg if os.path.exists(os.path.join(vdir, jpg)) else "", **meta})
     eps.sort(key=lambda e: e["base"], reverse=True)
     for old in eps[KEEP:]:
-        for p in (os.path.join(vdir, old["base"] + ".mp4"), os.path.join(vdir, old["base"] + ".json")):
+        for p in (os.path.join(vdir, old["base"] + ".mp4"), os.path.join(vdir, old["base"] + ".json"),
+                  os.path.join(vdir, old["base"] + ".jpg")):
             if os.path.exists(p):
                 os.remove(p)
     eps = eps[:KEEP]
@@ -40,12 +43,16 @@ def main():
         cap = html.escape(e.get("caption", ""))
         title = html.escape(e.get("title", "ตอนใหม่"))
         newest = '<span class="badge">ใหม่ล่าสุด</span>' if i == 0 else ""
+        cover = e.get("cover", "")
+        poster = f' poster="v/{cover}"' if cover else ""
+        cover_btn = (f'\n  <a class="btn alt" href="v/{cover}" download="{cover}">🖼️ บันทึกหน้าปก (แนวตั้ง)</a>'
+                     if cover else "")
         cards.append(f"""
 <div class="card">
   <div class="head"><h2>{title}</h2>{newest}</div>
   <div class="meta">⏱ {mins}:{secs:02d} นาที · {e.get('size_mb', 0)} MB</div>
-  <video controls playsinline preload="{'metadata' if i == 0 else 'none'}" src="v/{e['mp4']}"></video>
-  <a class="btn" href="v/{e['mp4']}" download="{e['mp4']}">⬇ บันทึกวิดีโอลงมือถือ</a>
+  <video controls playsinline preload="{'metadata' if i == 0 else 'none'}" src="v/{e['mp4']}"{poster}></video>
+  <a class="btn" href="v/{e['mp4']}" download="{e['mp4']}">⬇ บันทึกวิดีโอลงมือถือ</a>{cover_btn}
   <button class="btn alt" onclick="copyCap(this)" data-cap="{cap}">📋 คัดลอกแคปชัน</button>
   <pre class="cap">{cap}</pre>
 </div>""")
@@ -72,7 +79,7 @@ border:0;border-radius:14px;padding:14px;margin-top:12px;width:100%;box-sizing:b
 </style></head><body><div class="wrap">
 <h1>🕯️ เล่าตำนาน</h1>
 <p class="sub">เรื่องเล่าตำนานพื้นบ้าน · ภาพนิ่งเล่าเรื่อง · คลิปใหม่ทุกวัน</p>
-<div class="how">วิธีลง TikTok: ① แตะ "บันทึกวิดีโอ" ② เปิดแอป TikTok → + → อัปโหลด ③ แตะ "คัดลอกแคปชัน" แล้ววาง → โพสต์</div>
+<div class="how">วิธีลง TikTok: ① แตะ "บันทึกวิดีโอ" ② เปิดแอป TikTok → + → อัปโหลด ③ แตะ "คัดลอกแคปชัน" แล้ววาง → โพสต์<br>อยากได้หน้าปกแนวตั้ง: แตะ "บันทึกหน้าปก" แล้วตั้งเป็นปกคลิปในแอป TikTok</div>
 {''.join(cards) or '<div class="how">คลิปแรกกำลังจะมา...</div>'}
 </div>
 <script>

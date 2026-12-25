@@ -17,6 +17,7 @@ sys.path.insert(0, HERE)
 import numpy as np
 import edge_tts
 import audio_kit
+import story_cover
 import story_engine
 import story_gemini
 
@@ -174,13 +175,16 @@ def main():
 
     caption, tags = build_caption(story, CFG)
     out_mp4 = os.path.join(args.out_dir, f"{slug}.mp4")
+    out_cover = os.path.join(args.out_dir, f"{slug}.jpg")
+    story_cover.make_cover(story["title"], out_cover, story)
+    print("cover:", out_cover, flush=True)
     if args.skip_render:
         print("skip render", flush=True)
     else:
         story_engine.build_video(out_mp4, story, tl, wav)
     meta = {"title": story["title"], "caption": caption, "tags": tags, "duration": round(dur, 1),
             "beats": len(story["beats"]), "lines": len(flat), "slug": slug, "date": stamp,
-            "mp4": os.path.basename(out_mp4)}
+            "mp4": os.path.basename(out_mp4), "cover": os.path.basename(out_cover)}
     json.dump({"story": story, "timeline": tl, "meta": meta}, open(os.path.join(work, "episode.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     json.dump(meta, open(os.path.join(args.out_dir, f"{slug}.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)

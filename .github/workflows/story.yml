@@ -1,6 +1,6 @@
 name: story-daily
 
-# One long Thai comedy story cartoon every day (~4-8 min, 1080x1920) for TikTok.
+# One long Thai legend story cartoon every day (~4-8 min, 1080x1920) for TikTok.
 # Runs at 20:00 UTC = 03:00 Thailand. The finished clip + caption land on the GitHub Pages site (docs/).
 on:
   schedule:
@@ -49,6 +49,7 @@ jobs:
             base=$(basename "$f" .mp4)
             cp "$f" "docs/v/$base.mp4"
             cp "out/$base.json" "docs/v/$base.json"
+            if [ -f "out/$base.jpg" ]; then cp "out/$base.jpg" "docs/v/$base.jpg"; fi
           done
           python3 story/make_index.py docs
           git config user.name "story-bot"
